@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Grade Calculator & Class Record Tracker</title>
+    <!-- Link to external CSS file -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header class="page-header">
+            <h1>Major Course Output 2 (MCO 2) – Web-Based Software Development Project</h1>
+            <p class="subtitle">Student Grade Calculator & Class Record Tracker</p>
+            <p class="course-info">Course: CpE 2 – Programming Logic and Design | Submission: 17th Week</p>
+        </header>
+
+        <section class="dashboard-grid">
+            <!-- Input Form Card -->
+            <section class="card input-card">
+                <h2>Add Student Record</h2>
+                
+                <!-- Error messages container -->
+                <div id="error-box" class="error-box hidden" role="alert">
+                    <strong>Error:</strong> <ul id="error-list"></ul>
+                </div>
+
+                <form id="grade-form">
+                    <div class="form-group">
+                        <label for="studentName">Student Name:</label>
+                        <input type="text" id="studentName" name="studentName" required placeholder="Juan Dela Cruz">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="quizScores">Quiz Scores (comma-separated, 0–100):</label>
+                        <input type="text" id="quizScores" name="quizScores" required placeholder="85, 90, 78">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="activityScores">Activity Scores (comma-separated, 0–100):</label>
+                        <input type="text" id="activityScores" name="activityScores" required placeholder="92, 88, 95">
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group half-width">
+                            <label for="midtermExam">Midterm Exam:</label>
+                            <input type="text" id="midtermExam" name="midtermExam" required placeholder="87">
+                        </div>
+                        <div class="form-group half-width">
+                            <label for="finalExam">Final Exam:</label>
+                            <input type="text" id="finalExam" name="finalExam" required placeholder="91">
+                        </div>
+                    </div>
+
+                    <div class="form-group checkbox-group">
+                        <input type="checkbox" id="dropLowest" name="dropLowest">
+                        <label for="dropLowest" class="checkbox-label">Drop lowest quiz (applies if 2+ quizzes exist)</label>
+                    </div>
+
+                    <div class="button-group">
+                        <button type="submit" class="btn-submit">Compute & Add Student</button>
+                        <button type="button" class="btn-clear" onclick="clearAllRecords()">Clear All Records</button>
+                    </div>
+                </form>
+            </section>
+
+            <!-- Class Statistics Card -->
+            <section class="card stats-card">
+                <h2>Class Statistics</h2>
+                <div class="stats-grid" id="stats-panel">
+                    <!-- This content is dynamically loaded via _stats_panel.html -->
+                    {% include '_stats_panel.html' %}
+                </div>
+                <p class="legend">Weights: Quiz 30% | Activity 20% | Midterm 20% | Final 30% | Passing: 75.00%</p>
+            </section>
+        </section>
+
+        <!-- Ranked Class Record Table Card -->
+        <section class="card table-card">
+            <h2>Ranked Class Record</h2>
+            <div class="table-responsive">
+                <table class="record-table">
+                    <thead>
+                        <tr>
+                            <th>Rank</th>
+                            <th>Student Name</th>
+                            <th>Quiz Avg</th>
+                            <th>Activity Avg</th>
+                            <th>Midterm</th>
+                            <th>Final</th>
+                            <th>Grade %</th>
+                            <th>Equivalent</th>
+                            <th>Remarks</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="record-tbody">
+                        <!-- This content is dynamically loaded via _table_rows.html -->
+                        {% include '_table_rows.html' %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <!-- JavaScript to handle form submission and clearing records -->
+    <script>
+        document.getElementById('grade-form').addEventListener('submit', function(e) {
+            e.preventDefault(); // Prevent standard form page reload
+            
+            const errorBox = document.getElementById('error-box');
+            const errorList = document.getElementById('error-list');
+            errorBox.classList.add('hidden');
+            errorList.innerHTML = '';
+
+            // Send form data to Python server using AJAX (Fetch API)
+            fetch('/', {
+                method: 'POST',
+                body: new FormData(this)
+            })
+            .then(response => response.json().then(data => ({ status: response.status, body: data })))
+            .then(result => {
+                if (result.status === 200) {
+                    // Success: Update table body and stats panel HTML
+                    document.getElementById('record-tbody').innerHTML = result.body.ranked_table_html;
+                    document.getElementById('stats-panel').innerHTML = result.body.stats_html;
+                    // Reset form
+                    document.getElementById('grade-form').reset();
+                } else {
+                    // Error: Display validation messages from Python
+                    errorBox.classList.remove('hidden');
+                    result.body.messages.forEach(msg => {
+                        const li = document.createElement('li');
+                        li.textContent = msg;
+                        errorList.appendChild(li);
+                    });
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                errorBox.classList.remove('hidden');
+                const li = document.createElement('li');
+                li.textContent = 'An unexpected network error occurred.';
+                errorList.appendChild(li);
+            });
+        });
+
+        function clearAllRecords() {
+            if (confirm('Are you sure you want to clear all student records? This cannot be undone.')) {
+                fetch('/clear_records', { method: 'POST' })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        // Force reload of table body and stats panel
+                        location.reload(); 
+                    }
+                });
+            }
+        }
+
+        // Note: For simplicity in this structure, the "Delete" action button calls a function
+        // that would ideally send a request to the backend to remove a specific student.
+        // In this scope, it just reloads the page to demonstrate data reset.
+        function deleteStudent(studentName) {
+             if (confirm(`Are you sure you want to delete the record for ${studentName}?`)) {
+                // In a full implementation, you'd POST to a /delete_student endpoint here.
+                // For now, just alert.
+                alert("Delete functionality would require a specific backend endpoint (e.g., /delete_student). The current structure is for adding and viewing data.")
+            }
+        }
+    </script>
+</body>
+</html>
